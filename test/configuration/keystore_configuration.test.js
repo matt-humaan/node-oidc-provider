@@ -54,6 +54,36 @@ describe('configuration.jwks', () => {
     }).to.throw('jwks.keys[0].priv configuration must be a non-empty string');
   });
 
+  it('allows client_credentials grant with opaque tokens when JWKS is empty', async () => {
+    const { agent } = await import('supertest');
+
+    const provider = new Provider('http://localhost', {
+      jwks: { keys: [] },
+      features: { clientCredentials: { enabled: true } },
+      scopes: ['api:read'],
+      clients: [{
+        client_id: 'client',
+        client_secret: 'secret',
+        grant_types: ['client_credentials'],
+        response_types: [],
+        redirect_uris: [],
+        scope: 'api:read',
+        id_token_signed_response_alg: 'none',
+      }],
+    });
+
+    await agent(provider.callback())
+      .post('/token')
+      .auth('client', 'secret')
+      .type('form')
+      .send('grant_type=client_credentials&scope=api:read')
+      .expect(200)
+      .expect((response) => {
+        expect(response.body).to.have.property('access_token');
+        expect(response.body).to.have.property('token_type', 'Bearer');
+      });
+  });
+
   it('rejects if "kid" is the same for multiple keys', async () => {
     const [rsa, ec] = await Promise.all([
       generateKeyPair('RS256', { extractable: true }),
